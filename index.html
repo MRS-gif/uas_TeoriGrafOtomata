@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FSM Simulator — Simulasi Visual DFA &amp; NFA</title>
+<meta name="description" content="Simulator Finite State Machine (DFA/NFA) berbasis browser: definisikan mesin, render diagram otomatis, dan uji string langkah demi langkah." />
+<link rel="stylesheet" href="css/style.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%234f46e5' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%234f46e5'/%3E%3C/svg%3E" />
+</head>
+<body>
+
+<header class="app-header">
+  <div class="app-header__inner">
+    <div class="brand">
+      <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="2.5" />
+        <circle cx="16" cy="16" r="5" fill="currentColor" />
+      </svg>
+      <div>
+        <h1>FSM Simulator</h1>
+        <p class="brand__sub">Simulasi visual langkah demi langkah untuk DFA &amp; NFA</p>
+      </div>
+    </div>
+    <p class="app-header__hint">Semua proses berjalan di browser Anda &mdash; tanpa server, tanpa backend.</p>
+  </div>
+</header>
+
+<main class="layout">
+
+  <!-- ============ KOLOM KIRI ============ -->
+  <div class="col col--left">
+
+    <!-- ===== 1. DEFINISI MESIN ===== -->
+    <section class="panel" aria-labelledby="panel-def-title">
+      <div class="panel__head">
+        <h2 id="panel-def-title"><span class="step-badge">1</span> Definisi Mesin</h2>
+        <span class="panel__meta" id="machineSummary">Belum ada mesin</span>
+      </div>
+
+      <div class="panel__body">
+        <div class="preset-row">
+          <span class="preset-row__label">Contoh cepat:</span>
+          <button type="button" class="btn btn--ghost btn--sm preset-btn" data-preset="dfa">DFA: jumlah 'a' genap</button>
+          <button type="button" class="btn btn--ghost btn--sm preset-btn" data-preset="nfa">NFA: diakhiri "ab"</button>
+          <button type="button" class="btn btn--ghost btn--sm preset-btn" data-preset="enfa">NFA + &epsilon;: a* &cup; b*</button>
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label for="statesInput">Himpunan State <span class="req">*</span></label>
+            <input id="statesInput" type="text" spellcheck="false" placeholder="q0, q1, q2" />
+          </div>
+          <div class="field">
+            <label for="initialInput">State Awal <span class="req">*</span></label>
+            <input id="initialInput" type="text" spellcheck="false" placeholder="q0" />
+          </div>
+          <div class="field">
+            <label for="acceptingInput">State Akhir</label>
+            <input id="acceptingInput" type="text" spellcheck="false" placeholder="q2" />
+          </div>
+          <div class="field">
+            <label for="alphabetInput">Simbol Input (&Sigma;) <span class="req">*</span></label>
+            <input id="alphabetInput" type="text" spellcheck="false" placeholder="a, b" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="transitionsInput">Fungsi Transisi (&delta;) <span class="req">*</span></label>
+          <textarea id="transitionsInput" rows="7" spellcheck="false"
+            placeholder="q0, a -> q1&#10;q1, a -> q2&#10;q2, b -> q2&#10;q0, eps -> q1, q2"></textarea>
+          <p class="hint">
+            Satu transisi per baris: <code>state, simbol -&gt; tujuan</code>.
+            Beberapa tujuan dipisah koma (<code>q0, a -&gt; q1, q2</code>) untuk NFA.
+            Gunakan <code>&epsilon;</code> / <code>eps</code> / <code>lambda</code> untuk transisi epsilon.
+            <code>#</code> di awal komentar akan diabaikan.
+          </p>
+        </div>
+
+        <div class="actions">
+          <button type="button" id="buildBtn" class="btn btn--primary">Build / Render FSM</button>
+          <button type="button" id="clearBtn" class="btn btn--ghost">Kosongkan Form</button>
+        </div>
+
+        <div id="messages" class="messages" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- ===== 3. SIMULATOR ===== -->
+    <section class="panel" aria-labelledby="panel-sim-title">
+      <div class="panel__head">
+        <h2 id="panel-sim-title"><span class="step-badge">3</span> Simulator String</h2>
+        <span class="panel__meta" id="stepCounter">&mdash;</span>
+      </div>
+
+      <div class="panel__body">
+        <div class="field">
+          <label for="testStringInput">String Uji</label>
+          <div class="input-with-btn">
+            <input id="testStringInput" type="text" spellcheck="false" placeholder="aabb" autocomplete="off" />
+            <button type="button" id="loadStringBtn" class="btn btn--ghost btn--sm">Muat</button>
+          </div>
+          <p class="hint">
+            Pisahkan dengan koma jika simbol Anda lebih dari satu karakter (mis. <code>id, +, id</code>).
+            Jika alfabet berupa satu karakter, cukup tulis tanpa pemisah. Tekan <kbd>Enter</kbd> untuk menjalankan sampai selesai.
+          </p>
+        </div>
+
+        <div class="tape-wrap">
+          <div class="tape" id="tape" aria-live="polite"></div>
+        </div>
+
+        <div class="actions actions--sim">
+          <button type="button" id="startBtn" class="btn btn--ghost" title="Reset simulasi (R)">&#8634; Start / Reset</button>
+          <button type="button" id="stepBackBtn" class="btn btn--ghost" title="Mundur 1 langkah (&larr;)">&larr; Step Back</button>
+          <button type="button" id="stepForwardBtn" class="btn btn--primary" title="Maju 1 langkah (&rarr;)">Step Forward &rarr;</button>
+          <button type="button" id="runAllBtn" class="btn btn--accent" title="Jalankan hingga akhir">&#9654;&#9654; Run All</button>
+        </div>
+
+        <label class="switch">
+          <input type="checkbox" id="animateCheckbox" checked />
+          <span>Animasi saat <em>Run All</em> (jeda singkat antar langkah)</span>
+        </label>
+
+        <div id="resultBanner" class="result result--idle">
+          <strong class="result__title">Siap</strong>
+          <span class="result__text">Tentukan mesin, lalu jalankan simulasi.</span>
+        </div>
+
+        <div class="trace">
+          <div class="trace__head">
+            <h3>Riwayat Langkah</h3>
+            <span class="hint hint--inline">Klik baris untuk melompat ke langkah tersebut.</span>
+          </div>
+          <div class="trace__scroll">
+            <table class="trace-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Simbol</th>
+                  <th>State Aktif</th>
+                  <th>Akhir?</th>
+                  <th>Catatan</th>
+                </tr>
+              </thead>
+              <tbody id="traceBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ KOLOM KANAN : DIAGRAM ============ -->
+  <div class="col col--right">
+    <section class="panel panel--diagram" aria-labelledby="panel-graph-title">
+      <div class="panel__head">
+        <h2 id="panel-graph-title"><span class="step-badge">2</span> Diagram</h2>
+        <div class="diagram-tools">
+          <button type="button" id="zoomOutBtn" class="btn btn--icon" title="Perkecil">&minus;</button>
+          <button type="button" id="zoomInBtn" class="btn btn--icon" title="Perbesar">+</button>
+          <button type="button" id="fitBtn" class="btn btn--icon btn--icon-wide" title="Sesuaikan tampilan">Fit</button>
+          <button type="button" id="relayoutBtn" class="btn btn--icon btn--icon-wide" title="Hitung ulang tata letak">Tata ulang</button>
+        </div>
+      </div>
+
+      <div class="diagram" id="diagram">
+        <svg id="diagramSvg" viewBox="0 0 900 620" preserveAspectRatio="xMidYMid meet"
+             role="img" aria-label="Diagram state machine" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div class="diagram__empty" id="diagramEmpty">
+          <p>Diagram akan tampil di sini.</p>
+          <p class="hint">Klik <strong>Build / Render FSM</strong> atau pilih salah satu contoh cepat.</p>
+        </div>
+      </div>
+
+      <div class="panel__foot">
+        <ul class="legend">
+          <li><span class="legend__node legend__node--plain"></span> state biasa</li>
+          <li><span class="legend__node legend__node--accept"></span> state akhir</li>
+          <li><span class="legend__arrow"></span> transisi / state awal</li>
+          <li><span class="legend__node legend__node--active"></span> state aktif saat ini</li>
+        </ul>
+        <p class="hint">Geser node untuk merapikan diagram &middot; gulir untuk zoom &middot; seret latar untuk menggeser kanvas &middot; klik ganda untuk <em>fit</em>.</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="app-footer">
+  <p>Dibuat sebagai proyek UAS &mdash; Teori Bahasa dan Automata. Berjalan sepenuhnya di sisi klien (static site).</p>
+</footer>
+
+<noscript>
+  <p style="padding:16px;text-align:center">Aplikasi ini memerlukan JavaScript untuk merender diagram dan menjalankan simulasi.</p>
+</noscript>
+
+<script src="js/presets.js"></script>
+<script src="js/model.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/graph.js"></script>
+<script src="js/simulator.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
